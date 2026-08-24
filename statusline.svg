@@ -1,18 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="764" height="96" viewBox="0 0 764 96" role="img" aria-label="main | Opus 5 ctx:73% input:53.1k output:12.4k $1.87 | mhhio/claude-statusline">
-  <rect x="0.5" y="0.5" width="763" height="95" rx="8" fill="#0d1117" stroke="#30363d"/>
-  <circle cx="22" cy="20" r="5.5" fill="#ff5f57"/>
-  <circle cx="40" cy="20" r="5.5" fill="#febc2e"/>
-  <circle cx="58" cy="20" r="5.5" fill="#28c840"/>
-  <line x1="1" y1="40" x2="763" y2="40" stroke="#30363d"/>
-  <text x="22" y="70" xml:space="preserve" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-    <tspan fill="#d2a8ff" font-weight="bold">main</tspan>
-    <tspan fill="#6e7681">  | </tspan>
-    <tspan fill="#56d4dd" font-weight="bold">Opus 5</tspan>
-    <tspan fill="#3fb950">  ctx:73%</tspan>
-    <tspan fill="#d29922">  input:53.1k</tspan>
-    <tspan fill="#d29922">  output:12.4k</tspan>
-    <tspan fill="#7ee787" font-weight="bold">  $1.87</tspan>
-    <tspan fill="#6e7681">  | </tspan>
-    <tspan fill="#79c0ff" font-weight="bold">mhhio/claude-statusline</tspan>
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="272" viewBox="0 0 900 272" role="img" aria-label="Claude Code terminal with the status line at the bottom reading: main | Opus 5  ctx:73%  input:53.1k  output:12.4k  $1.87  | mhhio/claude-statusline">
+  <rect x="0.5" y="0.5" width="899" height="271" rx="10" fill="#0d1117" stroke="#30363d"/>
+
+  <!-- title bar -->
+  <path d="M0.5 10.5a10 10 0 0 1 10-10h879a10 10 0 0 1 10 10V36H0.5z" fill="#161b22" stroke="#30363d"/>
+  <circle cx="24" cy="18" r="5.5" fill="#ff5f57"/>
+  <circle cx="43" cy="18" r="5.5" fill="#febc2e"/>
+  <circle cx="62" cy="18" r="5.5" fill="#28c840"/>
+  <text x="450" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8b949e">claude — ~/workspace/claude-statusline</text>
+
+  <!-- session transcript -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" xml:space="preserve">
+    <text x="22" y="66" fill="#e6edf3">&gt; add a --json flag to the export command</text>
+
+    <text x="22" y="96"><tspan fill="#d29922">●</tspan><tspan fill="#c9d1d9"> I'll add the flag and a test.</tspan></text>
+
+    <text x="22" y="122"><tspan fill="#c9d1d9">  Update</tspan><tspan fill="#6e7681">(src/export.ts)</tspan></text>
+    <text x="22" y="144" fill="#6e7681">  └  Updated src/export.ts with 12 additions and 1 removal</text>
+
+    <text x="22" y="174"><tspan fill="#d29922">●</tspan><tspan fill="#c9d1d9"> Done — export --json now emits the raw records.</tspan></text>
+  </g>
+
+  <!-- input box -->
+  <rect x="16.5" y="190.5" width="867" height="34" rx="6" fill="#0d1117" stroke="#30363d"/>
+  <text x="30" y="212" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" fill="#6e7681">&gt;</text>
+  <rect x="46" y="200" width="8" height="15" fill="#6e7681"/>
+
+  <!-- the status line -->
+  <text x="22" y="252" xml:space="preserve" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5"><tspan fill="#d2a8ff" font-weight="bold">main</tspan><tspan fill="#6e7681">  | </tspan><tspan fill="#56d4dd" font-weight="bold">Opus 5</tspan><tspan fill="#3fb950">  ctx:73%</tspan><tspan fill="#d29922">  input:53.1k</tspan><tspan fill="#d29922">  output:12.4k</tspan><tspan fill="#7ee787" font-weight="bold">  $1.87</tspan><tspan fill="#6e7681">  | </tspan><tspan fill="#79c0ff" font-weight="bold">mhhio/claude-statusline</tspan></text>
 </svg>

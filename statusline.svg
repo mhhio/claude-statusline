@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="764" height="96" viewBox="0 0 764 96" role="img" aria-label="main | Opus 5 ctx:73% input:53.1k output:12.4k $1.87 | mhhio/claude-statusline">
+  <rect x="0.5" y="0.5" width="763" height="95" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <circle cx="22" cy="20" r="5.5" fill="#ff5f57"/>
+  <circle cx="40" cy="20" r="5.5" fill="#febc2e"/>
+  <circle cx="58" cy="20" r="5.5" fill="#28c840"/>
+  <line x1="1" y1="40" x2="763" y2="40" stroke="#30363d"/>
+  <text x="22" y="70" xml:space="preserve" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+    <tspan fill="#d2a8ff" font-weight="bold">main</tspan>
+    <tspan fill="#6e7681">  | </tspan>
+    <tspan fill="#56d4dd" font-weight="bold">Opus 5</tspan>
+    <tspan fill="#3fb950">  ctx:73%</tspan>
+    <tspan fill="#d29922">  input:53.1k</tspan>
+    <tspan fill="#d29922">  output:12.4k</tspan>
+    <tspan fill="#7ee787" font-weight="bold">  $1.87</tspan>
+    <tspan fill="#6e7681">  | </tspan>
+    <tspan fill="#79c0ff" font-weight="bold">mhhio/claude-statusline</tspan>
+  </text>
+</svg>

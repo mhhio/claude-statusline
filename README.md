@@ -2,7 +2,7 @@
 
 A single-file status line for [Claude Code](https://claude.com/claude-code), styled after the Powerlevel10k lean prompt.
 
-![main | Opus 5  ctx:73%  input:53.1k  output:12.4k  $1.87  | mhhio/claude-statusline](statusline.svg)
+![main | Opus 5  ctx:73%  input:53.1k  output:12.4k  $1.87  | mhhio/claude-statusline](screenshot.svg)
 
 - **branch** — git branch of the current dir (magenta)
 - **model** — active model display name (cyan)

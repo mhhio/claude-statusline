@@ -5,6 +5,7 @@ tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
 export TMPDIR="$tmp"
 t=$tmp/t.jsonl state=$tmp/cc-statusline/s
 fail=0
+B=$(printf '\356\202\240') W=$(printf '\357\206\273')  # branch U+E0A0, worktree U+F1BB
 
 row() { printf '{"type":"assistant","message":{"model":"claude-%s","stop_reason":"end_turn","content":"é€😀","usage":{"input_tokens":%s,"output_tokens":%s,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n' "$1" "$2" "$3"; }
 run() {  # [remaining_percentage] [transcript] -> plain text without the duck
@@ -19,6 +20,7 @@ git init -q -b one "$tmp/repo"; git -C "$tmp/repo" -c user.email=a@b -c user.nam
 row opus 1000 2000 > "$t"
 is first-run        '↑1.0k ↓0.0k $0.00'
 is branch           'one '
+is main-checkout    "$B one  |"
 git -C "$tmp/repo" checkout -qb feat/two
 is branch-switch    'feat/two '
 git -C "$tmp/repo" checkout -q --detach
@@ -88,6 +90,32 @@ printf '50|1000|0.01\n1|1|1|1000|4000|0.11|0\n%s\n' "$t" > "$state"
 is migrate-scaled   '↓1.5k $0.05'
 is migrate-once     '↓1.5k $0.05'
 echo '50|9000|9' > "$state";                                is migrate-no-total '↓0.0k $0.00'
+
+# linked worktree: stdin here has no git_worktree, so it comes from .git
+git -C "$tmp/repo" worktree add -q "$tmp/repo-x" -b topic
+wtrun() { printf '{"cwd":"%s"%s}' "$1" "$2" | ${SH:-sh} "$here/statusline.sh" | sed 's/.\[[0-9;]*m//g; s/  | *[<>](.*//'; }
+has() { out=$(wtrun "$2" "$4"); case $out in *"$3"*) ;; *) echo "FAIL $1: wanted '$3', got '$out'"; fail=1 ;; esac; }
+has wt-name           "$tmp/repo-x" "$B topic  $W  |"
+mkdir "$tmp/repo-x/sub"
+git -C "$tmp/repo" worktree add -q "$tmp/uuid-1" -b other && git -C "$tmp/repo" worktree move "$tmp/uuid-1" "$tmp/nice"
+mkdir "$tmp/nice/sub"
+has wt-folder-name    "$tmp/nice/sub" "$B other  $W nice" ',"workspace":{"current_dir":"'"$tmp/nice/sub"'","git_worktree":"uuid-1"}'
+has wt-subdir         "$tmp/repo-x/sub" "$W repo-x"
+git -C "$tmp/repo" worktree add -q "$tmp/same" -b same
+has wt-equals-branch  "$tmp/same" "$B same  $W  |"
+has wt-stdin-field    "$tmp/same" "$B same  $W  |" ',"workspace":{"current_dir":"'"$tmp/same"'","git_worktree":"same"}'
+# model icon by family, from id or display name, any case; the name stays one space after it
+model() { has "model-$1" "$tmp/repo" "$(printf "$2") $4" ",\"model\":{\"id\":\"$3\",\"display_name\":\"$4\"}"; }
+model opus    '\357\210\231' claude-opus-5   'Opus 5'       # U+F219
+model sonnet  '\357\200\201' x               'SONNET 5'     # U+F001
+model haiku   '\357\203\247' claude-HAIKU-5  'Small'        # U+F0E7
+model fable   '\357\203\220' claude-fable-5  'Fable 5'      # U+F0D0
+model mythos  '\357\203\220' x               'Mythos 5'
+model unknown '\342\234\246' other-1         'Other'        # U+2726
+
+git -C "$tmp/repo" -c protocol.file.allow=always submodule --quiet add "$tmp/repo" mod 2>/dev/null
+[ -f "$tmp/repo/mod/.git" ] || { echo "FAIL no submodule to test"; fail=1; }
+case $(wtrun "$tmp/repo/mod") in *"$W"*|'') echo "FAIL submodule: '$(wtrun "$tmp/repo/mod")'"; fail=1 ;; esac
 
 [ "$fail" = 0 ] && echo ok
 exit $fail

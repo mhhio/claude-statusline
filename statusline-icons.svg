@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="272" viewBox="0 0 900 272" role="img" aria-label="Claude Code terminal with the status line at the bottom reading: json-flag, worktree export-cli  |  Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | mhhio/claude-statusline  | &gt;(o )___">
+  <rect x="0.5" y="0.5" width="899" height="271" rx="10" fill="#0d1117" stroke="#30363d"/>
+  <style>
+    .duck { animation: duck 4s step-end infinite }
+    @keyframes duck { 0% { opacity: 1 } 25%, 100% { opacity: 0 } }
+    @media (prefers-reduced-motion: reduce) { .duck { animation: none } }
+  </style>
+
+  <!-- title bar -->
+  <path d="M0.5 10.5a10 10 0 0 1 10-10h879a10 10 0 0 1 10 10V36H0.5z" fill="#161b22" stroke="#30363d"/>
+  <circle cx="24" cy="18" r="5.5" fill="#ff5f57"/>
+  <circle cx="43" cy="18" r="5.5" fill="#febc2e"/>
+  <circle cx="62" cy="18" r="5.5" fill="#28c840"/>
+  <text x="450" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8b949e">claude — ~/workspace/claude-statusline</text>
+
+  <!-- session transcript -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" xml:space="preserve">
+    <text x="22" y="66" fill="#e6edf3">&gt; add a --json flag to the export command</text>
+
+    <text x="22" y="96"><tspan fill="#d29922">●</tspan><tspan fill="#c9d1d9"> I'll add the flag and a test.</tspan></text>
+
+    <text x="22" y="122"><tspan fill="#c9d1d9">  Update</tspan><tspan fill="#6e7681">(src/export.ts)</tspan></text>
+    <text x="22" y="144" fill="#6e7681">  └  Updated src/export.ts with 12 additions and 1 removal</text>
+
+    <text x="22" y="174"><tspan fill="#d29922">●</tspan><tspan fill="#c9d1d9"> Done — export --json now emits the raw records.</tspan></text>
+  </g>
+
+  <!-- input box -->
+  <rect x="16.5" y="190.5" width="867" height="34" rx="6" fill="#0d1117" stroke="#30363d"/>
+  <text x="30" y="212" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" fill="#6e7681">&gt;</text>
+  <rect x="46" y="200" width="8" height="15" fill="#6e7681"/>
+
+  <!-- the status line; the Nerd Font icons are drawn as paths -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5">
+    <g fill="none" stroke="#d2a8ff" stroke-width="1.3"><circle cx="24.0" cy="242.8" r="1.5"/><circle cx="24.0" cy="251" r="1.5"/><circle cx="28.6" cy="244" r="1.5"/><path d="M24.0 244.3v5.2M28.6 245.5c0 2.6-2.2 3.2-4.6 3.6"/></g>
+    <text x="37.6" y="252" xml:space="preserve" textLength="70.0" fill="#d2a8ff" font-weight="bold">json-flag</text>
+    <path fill="#d2a8ff" d="M134.9 240.5l3 4.3h-1.3l2.5 4.4H135.7v3.3h-1.6v-3.3H130.7l2.5-4.4H131.9z"/>
+    <text x="146.5" y="252" xml:space="preserve" textLength="77.8" fill="#d2a8ff">export-cli</text>
+    <text x="239.9" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
+    <path fill="#56d4dd" d="M257.4 243h4.2l2.3 2.9-4.4 5.7-4.4-5.7z"/>
+    <text x="271.1" y="252" xml:space="preserve" textLength="46.7" fill="#56d4dd" font-weight="bold">Opus 5</text>
+    <text x="325.5" y="252" xml:space="preserve" textLength="31.1" fill="#56d4dd">high</text>
+    <text x="372.2" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
+    <text x="387.7" y="252" xml:space="preserve" textLength="38.9" fill="#3fb950">◔ 73%</text>
+    <text x="434.4" y="252" xml:space="preserve" textLength="46.7" fill="#79c0ff">↑53.1k</text>
+    <text x="488.9" y="252" xml:space="preserve" textLength="46.7" fill="#d29922">↓12.4k</text>
+    <text x="543.4" y="252" xml:space="preserve" textLength="38.9" fill="#7ee787" font-weight="bold">$1.87</text>
+    <text x="597.9" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
+    <path fill="#79c0ff" d="M613.4 243q0-1 1-1h2.2l1.2 1.5h3.2q1 0 1 1v6.3q0 1-1 1h-6.6q-1 0-1-1z"/>
+    <text x="629.0" y="252" xml:space="preserve" textLength="155.6" fill="#79c0ff" font-weight="bold">…o/claude-statusline</text>
+    <text x="800.2" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
+    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck">&gt;(o )___</text>
+    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-3s">&gt;(o )__~</text>
+    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-2s">&gt;(- )___</text>
+    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-1s">&lt;(o )___</text>
+  </g>
+</svg>

@@ -2,14 +2,26 @@
 
 A single-file status line for [Claude Code](https://claude.com/claude-code), styled after the Powerlevel10k lean prompt.
 
-![json-flag  wt:export-cli  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …o/claude-statusline  | >(o )___](statusline-duck.svg)
+![json-flag, worktree export-cli  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …o/claude-statusline  | >(o )___](statusline-icons.svg)
 
 ```
-main  wt:fix-quotes  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …o/claude-statusline  | >(o )___
+⌥ main  ❐ fix-quotes  | ◆ Opus 5 high  | ◔ 73% ↑53.1k ↓12.4k $1.87  | ⌂ …o/claude-statusline  | >(o )___
 ```
+
+Each section has a small hint icon. The branch, worktree, folder and model icons need a [Nerd Font](https://www.nerdfonts.com) (U+E0A0, U+F1BB tree, U+F07B, and the model icons below); GitHub has no such font, so `⌥`, `❐`, `⌂` and `◆` (Opus) stand in for them in the sample above. To change them, edit the `$icon` table in `statusline.sh`.
+
+The model icon follows the family, matched on the model id and name in any case:
+
+| model          | icon                      |
+|----------------|---------------------------|
+| Opus           | U+F219 gem                |
+| Sonnet         | U+F001 music note         |
+| Haiku          | U+F0E7 lightning bolt     |
+| Fable / Mythos | U+F0D0 magic wand         |
+| any other      | `✦` (no Nerd Font needed) |
 
 - **branch** — git branch of the current dir (magenta)
-- **wt** — linked git worktree name; hidden in the main checkout, or when the branch or dir already shows that name
+- **worktree** — linked git worktree folder name, or only the icon when the branch or dir already shows that name; hidden in the main checkout and in submodules. It follows Claude Code's current directory: `cd`-ing into a worktree inside one command does not move the session there
 - **model** — active model display name (cyan)
 - **effort** — reasoning effort, next to the model; hidden if the model has none
 - **ctx%** — remaining context window, green >50 / yellow 20–50 / red <20
@@ -25,7 +37,7 @@ The line fills the terminal width (`$COLUMNS` minus a 4-column margin), spreadin
 
 ## Install
 
-Requires `jq`, `awk`, `ls` and `tail`. POSIX `sh` otherwise — no bash, no node.
+Requires `jq`, `awk`, `ls` and `tail`, plus a Nerd Font in your terminal for most of the icons. POSIX `sh` otherwise — no bash, no node.
 
 ```sh
 curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/mhhio/claude-statusline/main/statusline.sh

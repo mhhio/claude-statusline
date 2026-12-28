@@ -1,13 +1,13 @@
 #!/bin/sh
 # Claude Code status line — mirrors Powerlevel10k lean prompt style
-# Shows: branch  wt  |  model effort  |  ctx% ↑input ↓output $cost  |  repo  |  duck
+# Shows: branch  worktree  |  model effort  |  ctx% ↑input ↓output $cost  |  repo  |  duck, each with a hint icon
 #
 # Install: drop this anywhere, chmod +x, then in ~/.claude/settings.json:
 #   "statusLine": { "type": "command", "command": "sh /path/to/statusline.sh", "refreshInterval": 1 }
 # refreshInterval (seconds) keeps the duck moving while the session is idle.
 # The duck steps every 2s when idle and 5x a second (as far as redraws show it)
 # while a turn is in progress.
-# Requires: jq, awk, ls, tail (POSIX sh otherwise).
+# Requires: jq, awk, ls, tail (POSIX sh otherwise) and a Nerd Font for most icons.
 # Each row is justified to $COLUMNS - 4, wrapping between segments when needed.
 #
 # /clear keeps the SAME session_id + transcript file and does NOT reset
@@ -104,7 +104,7 @@ fi
 
 # --- git branch of the current dir ---
 # Read .git/HEAD directly; ask git only for the unusual layouts.
-branch=""
+branch="" wtname=""
 if [ -n "$cwd" ] && cd -P "$cwd" 2>/dev/null; then
   d=$PWD gd="" head=""
   while :; do
@@ -122,6 +122,8 @@ if [ -n "$cwd" ] && cd -P "$cwd" 2>/dev/null; then
     [ -f "$gd/HEAD" ] && IFS= read -r head < "$gd/HEAD"
     common=$gd
     if [ -f "$gd/commondir" ]; then
+      # only a linked worktree has one (a submodule's .git file leads to none)
+      wtname=${d##*/}
       IFS= read -r common < "$gd/commondir"
       case $common in /*) ;; *) common="$gd/$common" ;; esac
     fi
@@ -144,6 +146,16 @@ fi
 # read 0.1x input, cache write 1.25x (5m TTL) / 2x (1h TTL).
 prog='
   def num: tonumber? // null;
+  # section hint and model icons, from a Nerd Font; swap any of them here (one column each)
+  { branch: "\ue0a0",   # Powerline branch
+    wt:     "\uf1bb",   # tree
+    repo:   "\uf07b",   # folder
+    opus:   "\uf219",   # gem
+    sonnet: "\uf001",   # music note
+    haiku:  "\uf0e7",   # lightning bolt
+    fable:  "\uf0d0",   # magic wand (Mythos too)
+    other:  "\u2726" }  # four-pointed star: any other model
+  as $icon |
   def rates(m):
     if   (m | test("fable|mythos")) then [10, 50]
     elif (m | test("opus"))         then [5, 25]
@@ -271,22 +283,31 @@ prog='
   | (.workspace.repo | if . then .owner + "/" + .name else $dir end) as $repo
   | (.model.display_name // "") as $model
   | (.effort.level // "") as $effort
-  # linked worktree name (absent in the main checkout); skipped if branch or dir already says it
-  | (.workspace.git_worktree // "") as $wtn
-  | (if $wtn == "" or $wtn == $branch or $wtn == ($repo | split("/") | last) then ""
-     else col("35"; "wt:" + hclip($wtn)) end) as $wt
+  | (((.model.id // "") + " " + $model | ascii_downcase) as $m
+     | if   ($m | test("fable|mythos")) then $icon.fable
+       elif ($m | test("opus"))         then $icon.opus
+       elif ($m | test("sonnet"))       then $icon.sonnet
+       elif ($m | test("haiku"))        then $icon.haiku
+       else $icon.other end) as $mi
+  # linked worktree, absent in the main checkout: its folder name, read off .git.
+  # stdin carries the internal git name (can be a UUID), only used if .git gave nothing.
+  # Icon only when the branch or dir already prints that name.
+  | (if $wtname != "" then $wtname else .workspace.git_worktree // "" end) as $wtn
+  | (if $wtn == "" then ""
+     elif hclip($wtn) == hclip($branch) or $wtn == ($repo | split("/") | last) then col("35"; $icon.wt)
+     else col("35"; $icon.wt + " " + hclip($wtn)) end) as $wt
   | (.context_window.remaining_percentage // null) as $ctx
   # ctx color: green >50, yellow 20-50, red <20
   | (if $ctx == null then null elif $ctx > 50 then "32" elif $ctx > 20 then "33" else "31" end) as $cc
-  | (if $ctx == null then "" else col($cc; (($ctx | floor) | tostring) + "%") end) as $ctxs
+  | (if $ctx == null then "" else col($cc; "◔ " + (($ctx | floor) | tostring) + "%") end) as $ctxs
   # duck mood follows the ctx color; all frames 8 columns wide
   | (if $cc == "31" then ["<(O )__!", ">(O )__!", "<(O )__!", ">(O )__!"]   # panic
      elif $cc == "33" then [">(- )___", ">(- )___", ">(o )___", ">(- )__~"] # sleepy
      else [">(o )___", ">(o )__~", ">(- )___", "<(o )___"] end) as $duck
   # s = segment, b = preceded by "| " (dropped when the segment starts a line)
-  | [ {s: (if $branch == "" then "" else col("35;1"; hclip($branch)) end)},
+  | [ {s: (if $branch == "" then "" else col("35;1"; $icon.branch + " " + hclip($branch)) end)},
       {s: $wt},
-      {s: (if $model == "" then "" else col("36;1"; $model)
+      {s: (if $model == "" then "" else col("36;1"; $mi + " " + $model)
              + (if $effort == "" then "" else " " + col("36"; $effort) end) end),
        b: true},
       # usage block, single-spaced: ctx remaining, input, output, cost
@@ -296,7 +317,7 @@ prog='
              (if $costs == "" then "" else col("32;1"; "$" + $costs) end)
            ] | map(select(. != "")) | join(" ")),
        b: true},
-      {s: col("34;1"; tclip($repo)), b: true},
+      {s: col("34;1"; $icon.repo + " " + tclip($repo)), b: true},
       # duck: frame off the clock. Working: 5/s, so a 1s tick still steps one frame
       # (5 mod 4) and event redraws step it too. Idle: one frame every 2s.
       {s: col(if $cc == "31" then "31" else "33" end; $duck[(now * (if $t.busy == 1 then 5 else 0.5 end) | floor) % 4]),
@@ -317,7 +338,7 @@ prog='
 
 # $1 = byte offset the lines on stdin start at. Only call it in a subshell.
 render() {
-  exec jq -nrR --argjson j "$input" --arg home "$HOME" --arg branch "$branch" --arg cols "${COLUMNS:-}" \
+  exec jq -nrR --argjson j "$input" --arg home "$HOME" --arg branch "$branch" --arg wtname "$wtname" --arg cols "${COLUMNS:-}" \
     --arg sid "$sid" --arg has_state "$has_state" --arg prev_pct "$prev_pct" \
     --arg out_base "$out_base" --arg cost_base "$cost_base" \
     --arg start "$1" --arg resume "$resume" \

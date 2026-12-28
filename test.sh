@@ -1,0 +1,93 @@
+#!/bin/sh
+# Self-check for statusline.sh: sh test.sh   (set SH=dash to try another shell)
+here=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
+export TMPDIR="$tmp"
+t=$tmp/t.jsonl state=$tmp/cc-statusline/s
+fail=0
+
+row() { printf '{"type":"assistant","message":{"model":"claude-%s","stop_reason":"end_turn","content":"é€😀","usage":{"input_tokens":%s,"output_tokens":%s,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n' "$1" "$2" "$3"; }
+run() {  # [remaining_percentage] [transcript] -> plain text without the duck
+  printf '{"session_id":"s","transcript_path":"%s","cwd":"%s","context_window":{"remaining_percentage":%s}}' "${2:-$t}" "$tmp/repo" "${1:-50}" |
+    ${SH:-sh} "$here/statusline.sh" 2>&1 | sed 's/.\[[0-9;]*m//g; s/  | *[<>](.*//'
+}
+is() { case $(run "$3" "$4") in *"$2"*) ;; *) echo "FAIL $1: wanted '$2', got '$(run "$3" "$4")'"; fail=1 ;; esac; }
+zero() { mkdir -p "${state%/*}"; echo '50|0|0' > "$state"; }  # old-version state format
+
+git init -q -b one "$tmp/repo"; git -C "$tmp/repo" -c user.email=a@b -c user.name=a commit -qm x --allow-empty
+
+row opus 1000 2000 > "$t"
+is first-run        '↑1.0k ↓0.0k $0.00'
+is branch           'one '
+git -C "$tmp/repo" checkout -qb feat/two
+is branch-switch    'feat/two '
+git -C "$tmp/repo" checkout -q --detach
+is detached         'HEAD '
+git -C "$tmp/repo" checkout -q one; git -C "$tmp/repo" pack-refs --all
+is packed-ref       'one '
+
+zero; is migrated   '↓2.0k $0.06'
+row sonnet 3000 4000 > "$tmp/next"
+head -c 60 "$tmp/next" >> "$t"
+is half-line        '↑1.0k ↓2.0k $0.06'
+tail -c +61 "$tmp/next" >> "$t"
+is completed-line   '↑3.0k ↓6.0k $0.12'
+[ "$(sed -n 2p "$state" | cut -d'|' -f3)" -eq "$(wc -c < "$t")" ] || { echo "FAIL offset is not the byte size"; fail=1; }
+
+is clear            '↓0.0k $0.00' 90
+row opus 500 1000 >> "$t"
+is after-clear      '↑0.5k ↓1.0k $0.03' 89
+
+zero
+row opus 1 100 > "$t";                              is shrunk       '↓0.1k'
+{ row opus 1 200; row opus 1 200; } > "$tmp/n"; mv "$tmp/n" "$t"; is replaced '↓0.4k'
+{ row opus 1 30000; row opus 1 10; row opus 1 10; } > "$t"; is rewritten-in-place '↓30.0k'
+row haiku 7000 700 > "$tmp/other";                  is other-file   '↑7.0k ↓0.7k' 50 "$tmp/other"
+
+for junk in '' 'garbage' '50|x|y' '50|0|0
+1|2|3|4|5|6|7
+'"$t" "\$(touch $tmp/pwned)|a|b"; do
+  printf '%s\n' "$junk" > "$state"
+  out=$(run)
+  case $out in *rror*|*'not found'*|'') echo "FAIL corrupt state '$junk': $out"; fail=1 ;; esac
+done
+[ ! -e "$tmp/pwned" ] || { echo "FAIL state was executed"; fail=1; }
+zero; is recovered  '↓30.0k'
+
+# malformed usage rows: only their bad part is skipped, nothing is printed about them
+zero; row opus 1000 2000 > "$t"
+for bad in '"usage":{"output_tokens":"x"}' '"usage":5' '"usage":true' '"model":5,"usage":{"output_tokens":100}' \
+           '"usage":{"input_tokens":"a","cache_read_input_tokens":"b","output_tokens":"c"}'; do
+  printf '{"message":{%s}}\n' "$bad" >> "$t"
+done
+row opus 500 100 >> "$t"
+is bad-rows         '50% ↑0.5k ↓2.2k $0.06'
+case $(run) in *rror*) echo "FAIL bad-rows stderr: $(run)"; fail=1 ;; esac
+[ "$(sed -n 2p "$state" | cut -d'|' -f3)" -eq "$(wc -c < "$t")" ] || { echo "FAIL bad rows stalled the offset"; fail=1; }
+
+# a relative transcript_path resolves from where the script was started, not the session dir
+cd "$tmp" || exit 1
+zero; row opus 1000 2000 > rel.jsonl;               is relative        '↑1.0k ↓2.0k' 50 rel.jsonl
+row opus 3000 4000 >> rel.jsonl;                    is relative-grown  '↑3.0k ↓6.0k' 50 rel.jsonl
+
+# one API message spans several rows with the same usage: counted once, by the last
+idrow() { row opus 1000 "$2" | sed "s/\"model\"/\"id\":\"$1\",&/"; }  # id (JSON-escaped) output
+zero; { idrow a 2000; idrow a 2000; idrow a 2000; } > "$t"; is repeated-rows   '↓2.0k $0.06'
+idrow a 2000 >> "$t";                                       is repeated-split  '↓2.0k $0.06'
+idrow a 5000 >> "$t";                                       is last-row-grows  '↓5.0k $0.13'
+idrow b 3000 >> "$t";                                       is next-id         '↓8.0k $0.21'
+{ row opus 1000 2000; row opus 1000 2000; } >> "$t";        is no-id           '↓12.0k $0.32'
+hostile='x|y\\n$(touch pwned) null *'
+idrow "$hostile" 3000 >> "$t";                              is hostile-id      '↓15.0k $0.40'
+idrow "$hostile" 3000 >> "$t";                              is hostile-again   '↓15.0k $0.40'
+[ ! -e "$tmp/repo/pwned" ] && [ "$(wc -l < "$state")" -eq 4 ] || { echo "FAIL message id broke the state"; fail=1; }
+
+# state holding per-row totals: recounted, bases shrunk by new total / old total
+{ idrow a 2000; idrow a 2000; } > "$t"
+printf '50|1000|0.01\n1|1|1|1000|4000|0.11|0\n%s\n' "$t" > "$state"
+is migrate-scaled   '↓1.5k $0.05'
+is migrate-once     '↓1.5k $0.05'
+echo '50|9000|9' > "$state";                                is migrate-no-total '↓0.0k $0.00'
+
+[ "$fail" = 0 ] && echo ok
+exit $fail

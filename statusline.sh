@@ -1,10 +1,14 @@
 #!/bin/sh
 # Claude Code status line — mirrors Powerlevel10k lean prompt style
-# Shows: branch  |  model  ctx%  input  output  $cost  |  repo
+# Shows: branch  wt  |  model effort  |  ctx% ↑input ↓output $cost  |  repo  |  duck
 #
 # Install: drop this anywhere, chmod +x, then in ~/.claude/settings.json:
-#   "statusLine": { "type": "command", "command": "sh /path/to/statusline.sh" }
-# Requires: jq, awk (POSIX sh otherwise).
+#   "statusLine": { "type": "command", "command": "sh /path/to/statusline.sh", "refreshInterval": 1 }
+# refreshInterval (seconds) keeps the duck moving while the session is idle.
+# The duck steps every 2s when idle and 5x a second (as far as redraws show it)
+# while a turn is in progress.
+# Requires: jq, awk, ls, tail (POSIX sh otherwise).
+# Each row is justified to $COLUMNS - 4, wrapping between segments when needed.
 #
 # /clear keeps the SAME session_id + transcript file and does NOT reset
 # cost.total_cost_usd, and the transcript retains every prior usage row. So a
@@ -12,116 +16,362 @@
 # per-session baseline and subtract it, resetting output+cost whenever the
 # context window frees up — i.e. on /clear or /compact, the only times
 # remaining_percentage rises (normal turns only ever consume context).
+#
+# CPU: one jq per run. The transcript is read incrementally: per-session state
+# keeps running totals and the byte offset of the last complete line, so only
+# appended bytes are parsed (tail), and nothing when inode + size are unchanged.
+# State, one file per session, replaced atomically:
+#   pct|out_base|cost_base               <- the whole format of older versions
+#   inode|size|offset|in|out|cost|busy|last_out|last_cost
+#   transcript path
+#   id of the last usage row's message (base64), whose share of out/cost is last_*
+# One API message spans several rows that repeat its usage (always consecutive
+# among usage rows), so each message.id counts once, by its last row. A line 2
+# without last_* holds per-row (inflated) totals: recount once, rescale the bases.
 
-input=$(cat)
+set -f
+nl='
+'
+input=""
+while IFS= read -r line || [ -n "$line" ]; do input="$input$line$nl"; done
 
-sid=$(printf '%s' "$input" | jq -r '.session_id // empty')
-pct=$(printf '%s' "$input" | jq -r '.context_window.remaining_percentage // empty')
-transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
+# string value of a JSON key, without a process; jq only if it holds escapes
+field() {
+  V=""
+  case $input in *"\"$1\""*) ;; *) return ;; esac
+  V=${input#*"\"$1\""}
+  case ${V%%\"*} in *[!:[:space:]]*) V=""; return ;; esac
+  V=${V#*\"}
+  V=${V%%\"*}
+  case $V in *\\*) V=$(printf '%s' "$input" | jq -r --arg k "$1" 'first(.. | objects | .[$k] | strings)') ;; esac
+}
+field session_id; sid=$V
+field transcript_path; transcript=$V
+field current_dir; cwd=$V
+[ -n "$cwd" ] || { field cwd; cwd=$V; }
 
-# Raw token counts + cost from the transcript JSONL. Cost is computed here
-# because Claude Code's piped total_cost_usd misprices claude-fable-5
-# (bills it at Opus rates). Rates are $/MTok input,output; cache read 0.1x
-# input, cache write 1.25x (5m TTL) / 2x (1h TTL).
-in_raw=""
-out_raw=""
-cost_raw=""
-if [ -n "$transcript" ] && [ -f "$transcript" ]; then
-  in_raw=$(jq -rs '[.[] | select(.message.usage)] | last | .message.usage
-            | (.input_tokens + .cache_read_input_tokens + .cache_creation_input_tokens) // empty' "$transcript" 2>/dev/null)
-  out_raw=$(jq -rs '[.[] | select(.message.usage) | .message.usage.output_tokens] | add // empty' "$transcript" 2>/dev/null)
-  cost_raw=$(jq -rs '
-    def rates(m):
-      if   (m | test("fable|mythos")) then [10, 50]
-      elif (m | test("opus"))         then [5, 25]
-      elif (m | test("sonnet"))       then [3, 15]
-      elif (m | test("haiku"))        then [1, 5]
-      else [10, 50] end;
-    [ .[] | select(.message.usage) | .message
-      | rates(.model // "") as [$in, $out]
-      | .usage
-      | ((.input_tokens // 0) * $in
-         + (.output_tokens // 0) * $out
-         + (.cache_read_input_tokens // 0) * $in * 0.1
-         + (if .cache_creation then
-              (.cache_creation.ephemeral_5m_input_tokens // 0) * $in * 1.25
-              + (.cache_creation.ephemeral_1h_input_tokens // 0) * $in * 2
-            else (.cache_creation_input_tokens // 0) * $in * 1.25 end)
-        ) / 1e6
-    ] | add // empty' "$transcript" 2>/dev/null)
-fi
-
-# --- per-session baseline so output + cost reset on /clear (and /compact) ---
-out_base=0
-cost_base=0
+# --- saved state (read as data only; anything odd means recompute) ---
+state="" line1="" line2="" spath="" lid=""
 if [ -n "$sid" ]; then
   state_dir="${TMPDIR:-/tmp}/cc-statusline"
-  mkdir -p "$state_dir" 2>/dev/null
+  [ -d "$state_dir" ] || mkdir -p "$state_dir" 2>/dev/null
   state="$state_dir/$sid"
-  prev_pct=""
   if [ -f "$state" ]; then
-    IFS='|' read -r prev_pct out_base cost_base < "$state"
+    { IFS= read -r line1; IFS= read -r line2; IFS= read -r spath; IFS= read -r lid; } 2>/dev/null < "$state"
   fi
-  : "${out_base:=0}"
-  : "${cost_base:=0}"
-  # remaining_percentage only RISES on /clear or /compact -> treat as a reset.
-  cleared=0
-  if [ ! -f "$state" ]; then
-    cleared=1
-  elif [ -n "$pct" ] && [ -n "$prev_pct" ]; then
-    cleared=$(awk -v c="$pct" -v p="$prev_pct" 'BEGIN{print (c - p > 2) ? 1 : 0}')
-  fi
-  if [ "$cleared" = "1" ]; then
-    out_base=${out_raw:-0}
-    cost_base=${cost_raw:-0}
-  fi
-  printf '%s|%s|%s\n' "${pct:-$prev_pct}" "$out_base" "$cost_base" > "$state"
+fi
+has_state=""
+prev_pct="" out_base="" cost_base=""
+case $line1 in
+  *[!0-9.eE+\|-]*) ;;
+  *\|*\|*) has_state=1; IFS='|' read -r prev_pct out_base cost_base <<EOF
+$line1
+EOF
+  ;;
+esac
+sino="" ssize="" off="" s_in="" s_out="" s_cost="" busy="" lout="" lcost=""
+old_out="" old_cost="" migrate=$has_state
+[ ${#lid} -lt 2000 ] || lid=""
+case $line2 in
+  *[!0-9.eE+\|-]*) ;;
+  *\|*\|*\|*\|*\|*\|*\|*\|*) migrate=""; IFS='|' read -r sino ssize off s_in s_out s_cost busy lout lcost <<EOF
+$line2
+EOF
+  ;;
+  *\|*\|*\|*\|*\|*\|*) IFS='|' read -r _ _ _ _ old_out old_cost _ <<EOF
+$line2
+EOF
+  ;;
+esac
+case "$sino$ssize$off" in *[!0-9]*) off="" ;; esac
+
+# --- which part of the transcript is new? ---
+ino="" size="" read_new=""
+if [ -n "$transcript" ] && [ -f "$transcript" ]; then
+  # absolute, because we cd to the session dir before reading it
+  case $transcript in /*) file=$transcript ;; *) file=$PWD/$transcript ;; esac
+  set -- $(ls -lniL -- "$file" 2>/dev/null)
+  ino=$1 size=$6
+fi
+if [ -z "$ino" ]; then
+  # nothing to recount from: a migration waits for the transcript
+  off="" s_in="" s_out="" s_cost="" busy="" lout="" lcost="" migrate=""
+elif [ -z "$off" ] || [ "$spath" != "$transcript" ] || [ "$sino" != "$ino" ] || [ "$size" -lt "$off" ]; then
+  off=0 s_in="" s_out="" s_cost="" busy="" lout="" lcost="" lid="" read_new=1
+elif [ "$size" != "$ssize" ]; then
+  read_new=1
 fi
 
 # --- git branch of the current dir ---
-cwd=$(printf '%s' "$input" | jq -r '.workspace.current_dir // .cwd // empty')
+# Read .git/HEAD directly; ask git only for the unusual layouts.
 branch=""
-[ -n "$cwd" ] && branch=$(git -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
-
-# --- apply baselines + format ---
-fmtk() { awk -v v="$1" 'BEGIN{ if (v=="") exit 1; printf "%.1fk", v/1000 }'; }
-
-tok=""
-out=""
-cost=""
-[ -n "$in_raw" ] && tok=$(fmtk "$in_raw")
-if [ -n "$out_raw" ]; then
-  out_net=$(awk -v r="$out_raw" -v b="$out_base" 'BEGIN{n=r-b; if(n<0)n=0; print n}')
-  out=$(fmtk "$out_net")
+if [ -n "$cwd" ] && cd -P "$cwd" 2>/dev/null; then
+  d=$PWD gd="" head=""
+  while :; do
+    if [ -d "$d/.git" ]; then gd="$d/.git"; break; fi
+    if [ -f "$d/.git" ]; then
+      IFS= read -r gd < "$d/.git"; gd=${gd#gitdir: }
+      case $gd in /*) ;; *) gd="$d/$gd" ;; esac
+      break
+    fi
+    if [ -f "$d/HEAD" ] && [ -d "$d/objects" ]; then gd="$d"; break; fi
+    [ -n "$d" ] || break
+    d=${d%/*}
+  done
+  if [ -n "$gd${GIT_DIR:-}" ]; then
+    [ -f "$gd/HEAD" ] && IFS= read -r head < "$gd/HEAD"
+    common=$gd
+    if [ -f "$gd/commondir" ]; then
+      IFS= read -r common < "$gd/commondir"
+      case $common in /*) ;; *) common="$gd/$common" ;; esac
+    fi
+    ref=${head#ref: refs/heads/}
+    if [ -z "${GIT_DIR:-}" ] && [ "$ref" != "$head" ] \
+       && [ -f "$common/refs/heads/$ref" ] && [ ! -e "$common/refs/tags/$ref" ]; then
+      branch=$ref
+    elif [ -z "${GIT_DIR:-}" ] && [ ${#head} -ge 40 ] && [ "${head#*[!0-9a-f]}" = "$head" ]; then
+      branch=HEAD
+    else
+      branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+    fi
+  fi
 fi
-if [ -n "$cost_raw" ]; then
-  cost=$(awk -v r="$cost_raw" -v b="$cost_base" 'BEGIN{n=r-b; if(n<0)n=0; printf "%.2f", n}')
-fi
 
-# Render: dir/repo/model/ctx from the piped JSON, tokens + cost pre-computed.
-printf '%s' "$input" | jq -r --arg home "$HOME" --arg tok "$tok" --arg out "$out" --arg cost "$cost" --arg branch "$branch" '
+# Everything else is one jq: new transcript lines on stdin, the piped JSON in $j.
+# First three output lines are the new state (lines 1, 2, 4), the rest is the status line.
+# Cost is computed here because Claude Code's piped total_cost_usd misprices
+# claude-fable-5 (bills it at Opus rates). Rates are $/MTok input,output; cache
+# read 0.1x input, cache write 1.25x (5m TTL) / 2x (1h TTL).
+prog='
+  def num: tonumber? // null;
+  def rates(m):
+    if   (m | test("fable|mythos")) then [10, 50]
+    elif (m | test("opus"))         then [5, 25]
+    elif (m | test("sonnet"))       then [3, 15]
+    elif (m | test("haiku"))        then [1, 5]
+    else [10, 50] end;
+  def price: rates(.model // "") as [$in, $out]
+    | .usage
+    | ((.input_tokens // 0) * $in
+       + (.output_tokens // 0) * $out
+       + (.cache_read_input_tokens // 0) * $in * 0.1
+       + (if .cache_creation then
+            (.cache_creation.ephemeral_5m_input_tokens // 0) * $in * 1.25
+            + (.cache_creation.ephemeral_1h_input_tokens // 0) * $in * 2
+          else (.cache_creation_input_tokens // 0) * $in * 1.25 end)
+      ) / 1e6;
+  def text: .message.content
+    | if type == "string" then . else ([.[]? | select(.type == "text") | .text] | first // "") end;
+  # --- working or idle? ---
+  # stdin has no busy field, so read it off the transcript: a turn is in progress
+  # unless the last main-chain message ends one. Unreadable = idle.
+  # ponytail: a session killed mid-turn reads as working until the next prompt.
+  def turn:
+    select(.isSidechain != true and .isCompactSummary != true)
+    | select(
+        .type == "assistant"
+        or (.type == "system" and .subtype == "turn_duration")
+        # skip local slash commands and meta notes; peer messages do start a turn
+        or (.type == "user" and (.isMeta != true or .origin != null)
+            and (text | test("^<(command-name|local-command-)") | not)))
+    | if .type == "user" then (text | startswith("[Request interrupted") | not)
+      elif .type == "assistant" then
+        .isApiErrorMessage != true
+        and (.message.stop_reason | IN("end_turn", "stop_sequence", "max_tokens", "refusal") | not)
+      else false end;
+  # a malformed row loses only its own bad part: no error, no non-number in a total
+  def safe(f): [try f catch empty | numbers] | first;
+  # .lout/.lcost: what message .id has added so far; a repeat of it replaces that
+  def count($m):
+    ([$m.id | strings | select(length < 200) | @base64] | first) as $id
+    | safe($m.usage.output_tokens) as $o | safe($m | price) as $c
+    | (if $id != null and $id == .id then . else .lout = null | .lcost = null end)
+    | (if $o == null then . else .out = (.out // 0) - (.lout // 0) + $o | .lout = $o end)
+    | (if $c == null then . else .cost = (.cost // 0) - (.lcost // 0) + $c | .lcost = $c end)
+    | .id = $id;
+  def row($line):
+    ([$line | fromjson? | objects] | first // null) as $e
+    | if $e == null then . else
+        ([$e.message | objects | select(.usage)] | first) as $m
+        | (if $m == null then . else
+             .in = safe($m.usage | .input_tokens + .cache_read_input_tokens + .cache_creation_input_tokens)
+             | count($m)
+           end)
+        | ([try ($e | turn) catch empty] | first) as $t
+        | if $t == null then . else .busy = (if $t then 1 else 0 end) end
+      end;
+  # printf "%.Nf" for x >= 0, with m = 10^N (half-even on the exact binary value)
+  def fix($x; $m):
+    ($x * $m) as $p | ($p | floor) as $f
+    | fma($x; $m; -$p) as $e
+    | (if $p - $f > 0.5 or ($p - $f == 0.5 and ($e > 0 or ($e == 0 and $f % 2 == 1))) then $f + 1 else $f end) as $n
+    | "\($n / $m | floor).\("\($n % $m + $m)"[1:])";
+  def fmtk: fix(. / 1000; 10) + "k";
+
+  # lines are consumed one late: the last one is not a transcript line but the
+  # number of bytes they took (from complete(), absent when nothing was read)
+  reduce inputs as $line (
+    {held: null, bad: false, in: ($in | num), out: ($out | num),
+     cost: ($cost | num), busy: ($busy | num), lout: ($lout | num),
+     lcost: ($lcost | num), id: (if $lid == "" then null else $lid end)};
+    if .held == null then .held = $line | .bad = ($resume == "1" and $line != "")
+    else .held as $h | row($h) | .held = $line end)
+  | .off = ($start | num) + (.held // "0" | num)
+  | . as $t
+  | if $t.bad then "!" else
+    $j
+    # --- per-session baseline so output + cost reset on /clear (and /compact) ---
+    | (.context_window.remaining_percentage) as $pct
+    # remaining_percentage only RISES on /clear or /compact -> treat as a reset.
+    | ($sid != "" and ($has_state == "" or
+        ($pct != null and ($prev_pct | num) != null and $pct - ($prev_pct | num) > 2))) as $cleared
+    # a base stored with per-row totals shrinks as much as its total did; with
+    # no stored total, restart at the current one
+    | def base($b; $old; $new):
+        if $cleared then $new // 0
+        else ($b | num // 0) as $b
+          | if $migrate == "" or $b == 0 then $b
+            elif ($old | num // 0) > 0 then $b * ($new // 0) / ($old | num)
+            else $new // 0 end
+        end;
+      base($out_base; $old_out; $t.out) as $ob
+    | base($cost_base; $old_cost; $t.cost) as $cb
+    | (if $t.in == null then "" else $t.in | fmtk end) as $tok
+    | (if $t.out == null then "" else [$t.out - $ob, 0] | max | fmtk end) as $outs
+    | (if $t.cost == null then "" else fix([$t.cost - $cb, 0] | max; 100) end) as $costs
+    | "\($pct // $prev_pct)|\($ob)|\($cb)",
+      "\($t.off)|\($t.in)|\($t.out)|\($t.cost)|\($t.busy)|\($t.lout)|\($t.lcost)",
+      ($t.id // ""),
+      (
   # ANSI helpers
   def c(n): "[" + n + "m";       # ESC[ … m
   def R: c("0");                       # reset
   def col(n; s): c(n) + s + R;
+  def bar: col("90"; "| ");
+  # visible width. ponytail: counts codepoints, so wide (CJK) names measure short
+  def vis: gsub("\u001b\\[[0-9;]*m"; "") | length;
+  def plain: map((if .b then bar else "" end) + .s) | join("  ");
+  # spread a row over $max columns: gaps differ by at most 1, "|" sits mid-gap
+  def justify($max):
+    . as $r | (length - 1) as $n
+    | if $n == 0 then .[0].s else
+        ($max - (map(.s | vis) | add)) as $space
+        # leftover columns go to "|" gaps first, so they never get too narrow
+        | ([range(1; $n + 1) | select($r[.].b)] + [range(1; $n + 1) | select($r[.].b | not)])[0:$space % $n] as $wide
+        | reduce range(1; $n + 1) as $i ($r[0].s;
+            (($space / $n | floor) + (if any($wide[]; . == $i) then 1 else 0 end)) as $g
+            | (($g - 1) / 2 | floor) as $right
+            | . + (if $r[$i].b then " " * ($g - 1 - $right) + col("90"; "|") + " " * $right else " " * $g end)
+                + $r[$i].s)
+      end;
   # truncate to ~20 chars: tclip keeps the tail (…leaf), hclip keeps the head (head…)
   def tclip($s): if ($s | length) > 20 then "…" + $s[($s | length) - 19:] else $s end;
   def hclip($s): if ($s | length) > 20 then $s[0:19] + "…" else $s end;
   ((.workspace.current_dir // .cwd // "") | sub("^" + $home; "~")) as $dir
   | (.workspace.repo | if . then .owner + "/" + .name else $dir end) as $repo
   | (.model.display_name // "") as $model
+  | (.effort.level // "") as $effort
+  # linked worktree name (absent in the main checkout); skipped if branch or dir already says it
+  | (.workspace.git_worktree // "") as $wtn
+  | (if $wtn == "" or $wtn == $branch or $wtn == ($repo | split("/") | last) then ""
+     else col("35"; "wt:" + hclip($wtn)) end) as $wt
   | (.context_window.remaining_percentage // null) as $ctx
   # ctx color: green >50, yellow 20-50, red <20
-  | (if $ctx == null then "" else
-       (if $ctx > 50 then "32" elif $ctx > 20 then "33" else "31" end) as $cc
-       | col($cc; "ctx:" + (($ctx | floor) | tostring) + "%") end) as $ctxs
-  | [ (if $branch == "" then "" else col("35;1"; hclip($branch)) end),
-      (if $model == "" then "" else (if $branch == "" then "" else col("90"; "| ") end) + col("36;1"; $model) end),
-      $ctxs,
-      (if $tok == "" then "" else col("33"; "input:" + $tok) end),
-      (if $out == "" then "" else col("33"; "output:" + $out) end),
-      (if $cost == "" then "" else col("32;1"; "$" + $cost) end),
-      col("90"; "| ") + col("34;1"; tclip($repo))
+  | (if $ctx == null then null elif $ctx > 50 then "32" elif $ctx > 20 then "33" else "31" end) as $cc
+  | (if $ctx == null then "" else col($cc; (($ctx | floor) | tostring) + "%") end) as $ctxs
+  # duck mood follows the ctx color; all frames 8 columns wide
+  | (if $cc == "31" then ["<(O )__!", ">(O )__!", "<(O )__!", ">(O )__!"]   # panic
+     elif $cc == "33" then [">(- )___", ">(- )___", ">(o )___", ">(- )__~"] # sleepy
+     else [">(o )___", ">(o )__~", ">(- )___", "<(o )___"] end) as $duck
+  # s = segment, b = preceded by "| " (dropped when the segment starts a line)
+  | [ {s: (if $branch == "" then "" else col("35;1"; hclip($branch)) end)},
+      {s: $wt},
+      {s: (if $model == "" then "" else col("36;1"; $model)
+             + (if $effort == "" then "" else " " + col("36"; $effort) end) end),
+       b: true},
+      # usage block, single-spaced: ctx remaining, input, output, cost
+      {s: ([ $ctxs,
+             (if $tok == "" then "" else col("94"; "↑" + $tok) end),
+             (if $outs == "" then "" else col("33"; "↓" + $outs) end),
+             (if $costs == "" then "" else col("32;1"; "$" + $costs) end)
+           ] | map(select(. != "")) | join(" ")),
+       b: true},
+      {s: col("34;1"; tclip($repo)), b: true},
+      # duck: frame off the clock. Working: 5/s, so a 1s tick still steps one frame
+      # (5 mod 4) and event redraws step it too. Idle: one frame every 2s.
+      {s: col(if $cc == "31" then "31" else "33" end; $duck[(now * (if $t.busy == 1 then 5 else 0.5 end) | floor) % 4]),
+       b: true}
     ]
-  | map(select(. != "")) | join("  ")
+  | map(select(.s != ""))
+  | .[0].b = false
+  # usable width; null = unknown, leave as one unpadded line
+  | (if $cols | test("^[1-9][0-9]*$") then ($cols | tonumber) - 4 else null end) as $max
+  | if $max == null then plain
+    else reduce .[] as $g ([];
+           if length > 0 and (.[-1] + [$g] | .[0].b = false | plain | vis) <= $max then .[-1] += [$g]
+           else . + [[$g]] end)
+         | map(justify($max)) | join("\n")
+    end
+      ) end
 '
+
+# $1 = byte offset the lines on stdin start at. Only call it in a subshell.
+render() {
+  exec jq -nrR --argjson j "$input" --arg home "$HOME" --arg branch "$branch" --arg cols "${COLUMNS:-}" \
+    --arg sid "$sid" --arg has_state "$has_state" --arg prev_pct "$prev_pct" \
+    --arg out_base "$out_base" --arg cost_base "$cost_base" \
+    --arg start "$1" --arg resume "$resume" \
+    --arg in "$s_in" --arg out "$s_out" --arg cost "$s_cost" --arg busy "$busy" \
+    --arg lout "$lout" --arg lcost "$lcost" --arg lid "$lid" \
+    --arg migrate "$migrate" --arg old_out "$old_out" --arg old_cost "$old_cost" "$prog" 2>/dev/null
+}
+
+# The transcript's complete lines from byte $1 on, then their size in bytes; a
+# half-written last line is dropped. Counted here because jq -R mangles
+# multi-byte text at its buffer edges, which would skew the offset.
+complete() {
+  # (BSD tail streams byte by byte, so a whole file goes through cat)
+  { if [ "$1" -gt 1 ]; then tail -c "+$1" "$file"; else cat "$file"; fi; echo; } 2>/dev/null |
+    LC_ALL=C awk 'NR > 1 { print p; n += length(p) + 1 } { p = $0 } END { printf "%d\n", n }'
+}
+
+# ponytail: the first pass over a transcript is one read; if one ever outlasts
+# the refresh interval it is killed and retried, so chunk it then.
+resume=""
+if [ -z "$read_new" ]; then
+  res=$(render "${off:-0}" </dev/null)
+else
+  if [ "$off" -gt 0 ]; then
+    # start one byte early: it must be the newline that ended our last line.
+    # ponytail: that is how an in-place rewrite is noticed (Claude Code only
+    # appends); one that keeps a newline exactly there goes unseen.
+    resume=1
+    res=$(complete "$off" | render "$((off - 1))")
+  fi
+  if [ "$off" -eq 0 ] || [ "$res" = "!" ]; then
+    resume="" s_in="" s_out="" s_cost="" busy="" lout="" lcost="" lid=""
+    res=$(complete 1 | render 0)
+  fi
+fi
+[ -n "$res" ] || exit 0
+
+new1=${res%%"$nl"*}; res=${res#*"$nl"}
+new2=${res%%"$nl"*}; res=${res#*"$nl"}
+new4=${res%%"$nl"*}; res=${res#*"$nl"}
+printf '%s\n' "$res"
+
+# --- save state: only when it changed, via temp file + mv ---
+if [ -n "$state" ]; then
+  if [ -n "$ino" ]; then
+    # jq prints null for "nothing yet"; store it empty
+    new2="$ino|$size|$new2"
+    while :; do case $new2 in *null*) new2=${new2%%null*}${new2#*null} ;; *) break ;; esac; done
+  else
+    # keep what we had: its format says whether it still needs migrating
+    new2=$line2 new4=$lid transcript=$spath
+  fi
+  case $new1 in null\|*) new1=${new1#null} ;; esac
+  if [ "$new1" != "$line1" ] || [ "$new2" != "$line2" ] || [ "$new4" != "$lid" ] || [ "$transcript" != "$spath" ]; then
+    { printf '%s\n%s\n%s\n%s\n' "$new1" "$new2" "$transcript" "$new4" > "$state.$$" && mv -f "$state.$$" "$state"; } 2>/dev/null || rm -f "$state.$$" 2>/dev/null
+  fi
+fi

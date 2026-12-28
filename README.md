@@ -2,10 +2,10 @@
 
 A single-file status line for [Claude Code](https://claude.com/claude-code), styled after the Powerlevel10k lean prompt.
 
-![main | Opus 5  73% ↑53.1k ↓12.4k $1.87  | mhhio/claude-statusline](screenshot.svg)
+![json-flag  wt:export-cli  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …o/claude-statusline  | >(o )___](statusline-duck.svg)
 
 ```
-main  wt:fix-quotes  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | mhhio/claude-statusline  | >(o )___
+main  wt:fix-quotes  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …o/claude-statusline  | >(o )___
 ```
 
 - **branch** — git branch of the current dir (magenta)

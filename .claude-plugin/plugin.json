@@ -1,8 +1,8 @@
 {
   "name": "duck-statusline",
   "displayName": "duck-statusline",
-  "version": "1.0.0",
-  "description": "A duck-powered status line for Claude Code: branch, worktree, model, context, tokens, cost and repo, with an animated ASCII duck. Run /duck-statusline:setup after installing.",
+  "version": "1.1.0",
+  "description": "A duck-powered status line for Claude Code: branch, worktree, model, context, tokens, cost, plan limits left and repo, with an animated ASCII duck or another animation. You choose what it shows. Run /duck-statusline:setup after installing.",
   "author": { "name": "mhhio" },
   "homepage": "https://github.com/mhhio/duck-statusline#readme",
   "repository": "https://github.com/mhhio/duck-statusline",

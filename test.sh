@@ -117,5 +117,79 @@ git -C "$tmp/repo" -c protocol.file.allow=always submodule --quiet add "$tmp/rep
 [ -f "$tmp/repo/mod/.git" ] || { echo "FAIL no submodule to test"; fail=1; }
 case $(wtrun "$tmp/repo/mod") in *"$W"*|'') echo "FAIL submodule: '$(wtrun "$tmp/repo/mod")'"; fail=1 ;; esac
 
+# duck-statusline.conf next to the script picks items and animation
+mkdir "$tmp/bin"; cp "$here/statusline.sh" "$tmp/bin/"
+conf=$tmp/bin/duck-statusline.conf
+row opus 1000 2000 > "$tmp/c.jsonl"
+cfg() {  # conf content (printf format) -> plain status line
+  printf "$1" > "$conf"
+  printf '{"session_id":"c","transcript_path":"%s","cwd":"%s","context_window":{"remaining_percentage":73},"model":{"display_name":"Opus"},"effort":{"level":"high"}}' "$tmp/c.jsonl" "$tmp/repo" |
+    ${SH:-sh} "$tmp/bin/statusline.sh" 2>&1 | sed 's/.\[[0-9;]*m//g'
+}
+eq() { out=$(cfg "$2"); [ "$out" = "$3" ] || { echo "FAIL conf-$1: wanted '$3', got '$out'"; fail=1; }; }
+eq hidden-all   'items=\nanimation=none\n'                    ''
+# totals count while hidden: two rows arrive unseen, then show
+echo '73|0|0' > "$tmp/cc-statusline/c"
+eq hidden-first 'items=\nanimation=none\n'                    ''
+row opus 1000 2000 >> "$tmp/c.jsonl"
+eq hidden-again 'items=\nanimation=none\n'                    ''
+eq still-counts 'items=output cost\nanimation=none\n'         '↓4.0k $0.11'
+eq effort-only  'items=effort\r\nanimation=none\r\n'          'high effort'
+eq unknown-word 'items=nope context *\nanimation=none\n'       '◔ 73%'
+path=$tmp/repo; [ ${#path} -le 20 ] || path=…$(printf %s "$path" | tail -c 19)
+eq no-stray     'items=branch repo\nanimation=none\n'         "$B one  | $(printf '\357\201\273') $path"
+for a in 'duck [<>].* 8' 'cat =^.* 6' 'crab [Vv].* 7' 'bat [/\\-].* 7' 'owl {.* 5' 'bunny (=.* 7' 'fish [~>].* 8' 'pacman [-C].* 7'; do
+  set -f; set -- $a; set +f
+  out=$(cfg "items=\nanimation=$1")
+  [ ${#out} -eq "$3" ] && expr "x$out" : "x$2" >/dev/null || { echo "FAIL animation $1: '$out'"; fail=1; }
+done
+eq line-cap     "items=model\nanimation=none\n$(printf 'x=1\\n%.0s' $(seq 20))items=cost\n" "$(printf '\357\210\231') Opus"
+eq trailing     'items=cost \t\r\r\nanimation=none\r\r\n'          '$0.11'
+# plan limits left: rate_limits JSON -> the group, alone on the line
+G=$(printf '\357\203\244') later=4000000000
+quota() {  # name, rate_limits JSON, wanted [, items]
+  printf 'items=%s\nanimation=none\n' "${4:-quota5h quota7d}" > "$conf"
+  out=$(printf '{"rate_limits":%s}' "$2" | ${SH:-sh} "$tmp/bin/statusline.sh" 2>&1 | sed 's/.\[[0-9;]*m//g')
+  [ "$out" = "$3" ] || { echo "FAIL quota-$1: wanted '$3', got '$out'"; fail=1; }
+}
+w() { printf '{"used_percentage":%s,"resets_at":%s}' "$1" "${2:-$later}"; }
+both() { printf '{"five_hour":%s,"seven_day":%s}' "$(w "$1")" "$(w "$2")"; }
+quota both       "$(both 18 36)"                 "$G 5h 82% 7d 64%"
+quota only-5h    "{\"five_hour\":$(w 18)}"        "$G 5h 82%"
+quota only-7d    "{\"seven_day\":$(w 36)}"        "$G 7d 64%"
+quota none       '{}'                            ''
+quota null       'null'                          ''
+quota not-object '"x"'                           ''
+quota bad-window '{"five_hour":5,"seven_day":[]}' ''
+quota zero-full  "$(both 0 100)"                 "$G 5h 100% 7d 0%"
+quota over       "$(both 130 -5)"                "$G 5h 0% 7d 100%"
+quota fraction   "$(both 23.5 99.1)"             "$G 5h 76% 7d 0%"
+quota string     "$(both '"50"' 36)"             "$G 7d 64%"
+quota null-used  "$(both null null)"             ''
+quota stale      "{\"five_hour\":$(w 18 1000),\"seven_day\":$(w 36)}" "$G 7d 64%"
+quota no-reset   '{"five_hour":{"used_percentage":18}}' "$G 5h 82%"
+quota one-item   "$(both 18 36)"                 "$G 7d 64%"  quota7d
+quota hidden     "$(both 18 36)"                 ''           effort
+# green over 50, yellow over 20, red at 20 or less; dim icon and labels
+printf 'items=quota5h quota7d\nanimation=none\n' > "$conf"
+for c in '49 51 32' '50 50 33' '79 21 33' '80 20 31'; do
+  set -- $c
+  out=$(printf '{"rate_limits":%s}' "$(both "$1" 0)" | ${SH:-sh} "$tmp/bin/statusline.sh")
+  case $out in *"[$3m$2%"*) ;; *) echo "FAIL quota color at $2% left: $out"; fail=1 ;; esac
+done
+case $out in *'[90m5h'*) ;; *) echo "FAIL quota label not dim"; fail=1 ;; esac
+# between the usage block and the repo, one "|" on each side
+printf 'items=cost quota5h quota7d repo\nanimation=none\n' > "$conf"
+out=$(printf '{"session_id":"c","transcript_path":"%s","cwd":"/x","rate_limits":%s}' "$tmp/c.jsonl" "$(both 18 36)" | ${SH:-sh} "$tmp/bin/statusline.sh" | sed 's/.\[[0-9;]*m//g')
+case $out in "\$"*"  | $G 5h 82% 7d 64%  | "*"/x") ;; *) echo "FAIL quota placement: $out"; fail=1 ;; esac
+
+dflt=$(cfg '' | sed 's/  | *[<>](.*//')
+for junk in 'items=nope\nanimation=dragon' 'animation=\nwhat=1' '\000\377\001garbage\nitems' 'items=$(touch pwned);`touch pwned`' \
+            "items=$(printf 'model %.0s' $(seq 100))"; do
+  out=$(cfg "$junk" | sed 's/  | *[<>](.*//')
+  [ "$out" = "$dflt" ] || { echo "FAIL junk conf '$junk': '$out'"; fail=1; }
+done
+[ ! -e "$tmp/repo/pwned" ] && [ ! -e pwned ] || { echo "FAIL conf was executed"; fail=1; }
+
 [ "$fail" = 0 ] && echo ok
 exit $fail

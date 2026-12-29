@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="272" viewBox="0 0 900 272" role="img" aria-label="Claude Code terminal with the status line at the bottom reading: json-flag, worktree export-cli  |  Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …hio/duck-statusline  | &gt;(o )___">
-  <rect x="0.5" y="0.5" width="899" height="271" rx="10" fill="#0d1117" stroke="#30363d"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1048" height="272" viewBox="0 0 1048 272" role="img" aria-label="Claude Code terminal with the status line at the bottom reading: json-flag, worktree export-cli  |  Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | 5h 82% 7d 64%  | …hio/duck-statusline  | &gt;(o )___">
+  <rect x="0.5" y="0.5" width="1047" height="271" rx="10" fill="#0d1117" stroke="#30363d"/>
   <style>
     .duck { animation: duck 4s step-end infinite }
     @keyframes duck { 0% { opacity: 1 } 25%, 100% { opacity: 0 } }
@@ -7,11 +7,11 @@
   </style>
 
   <!-- title bar -->
-  <path d="M0.5 10.5a10 10 0 0 1 10-10h879a10 10 0 0 1 10 10V36H0.5z" fill="#161b22" stroke="#30363d"/>
+  <path d="M0.5 10.5a10 10 0 0 1 10-10h1027a10 10 0 0 1 10 10V36H0.5z" fill="#161b22" stroke="#30363d"/>
   <circle cx="24" cy="18" r="5.5" fill="#ff5f57"/>
   <circle cx="43" cy="18" r="5.5" fill="#febc2e"/>
   <circle cx="62" cy="18" r="5.5" fill="#28c840"/>
-  <text x="450" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8b949e">claude — ~/workspace/duck-statusline</text>
+  <text x="524" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8b949e">claude — ~/workspace/duck-statusline</text>
 
   <!-- session transcript -->
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" xml:space="preserve">
@@ -26,7 +26,7 @@
   </g>
 
   <!-- input box -->
-  <rect x="16.5" y="190.5" width="867" height="34" rx="6" fill="#0d1117" stroke="#30363d"/>
+  <rect x="16.5" y="190.5" width="1015" height="34" rx="6" fill="#0d1117" stroke="#30363d"/>
   <text x="30" y="212" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" fill="#6e7681">&gt;</text>
   <rect x="46" y="200" width="8" height="15" fill="#6e7681"/>
 
@@ -46,12 +46,18 @@
     <text x="488.9" y="252" xml:space="preserve" textLength="46.7" fill="#d29922">↓12.4k</text>
     <text x="543.4" y="252" xml:space="preserve" textLength="38.9" fill="#7ee787" font-weight="bold">$1.87</text>
     <text x="597.9" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
-    <path fill="#79c0ff" d="M613.4 243q0-1 1-1h2.2l1.2 1.5h3.2q1 0 1 1v6.3q0 1-1 1h-6.6q-1 0-1-1z"/>
-    <text x="629.0" y="252" xml:space="preserve" textLength="155.6" fill="#79c0ff" font-weight="bold">…hio/duck-statusline</text>
-    <text x="800.2" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
-    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck">&gt;(o )___</text>
-    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-3s">&gt;(o )__~</text>
-    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-2s">&gt;(- )___</text>
-    <text x="815.7" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-1s">&lt;(o )___</text>
+    <g stroke="#6e7681" stroke-width="1.3" fill="none" stroke-linecap="round"><path d="M612.4 251a6 6 0 1 1 10.2 0z"/><path d="M617.5 248l2.8-3.2"/></g>
+    <text x="629.0" y="252" xml:space="preserve" textLength="15.6" fill="#6e7681">5h</text>
+    <text x="652.3" y="252" xml:space="preserve" textLength="23.3" fill="#3fb950">82%</text>
+    <text x="683.4" y="252" xml:space="preserve" textLength="15.6" fill="#6e7681">7d</text>
+    <text x="706.8" y="252" xml:space="preserve" textLength="23.3" fill="#3fb950">64%</text>
+    <text x="745.7" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
+    <path fill="#79c0ff" d="M761.2 243q0-1 1-1h2.2l1.2 1.5h3.2q1 0 1 1v6.3q0 1-1 1h-6.6q-1 0-1-1z"/>
+    <text x="776.8" y="252" xml:space="preserve" textLength="155.6" fill="#79c0ff" font-weight="bold">…hio/duck-statusline</text>
+    <text x="948.0" y="252" xml:space="preserve" textLength="7.8" fill="#6e7681">|</text>
+    <text x="963.5" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck">&gt;(o )___</text>
+    <text x="963.5" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-3s">&gt;(o )__~</text>
+    <text x="963.5" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-2s">&gt;(- )___</text>
+    <text x="963.5" y="252" xml:space="preserve" textLength="62.3" fill="#d29922" class="duck" opacity="0" style="animation-delay:-1s">&lt;(o )___</text>
   </g>
 </svg>

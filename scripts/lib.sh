@@ -8,6 +8,7 @@ case $config in /*) ;; *) config=$PWD/$config ;; esac
 dir=$config/duck-statusline   # outside the versioned plugin folder, so it survives updates
 script=$dir/statusline.sh
 saved=$dir/previous.json      # the statusLine we replaced
+conf=$dir/duck-statusline.conf  # the chosen items and animation
 cmd=$(jq -nr --arg p "$script" '"sh " + ($p | @sh)')
 
 # follow a symlinked settings.json, so the link stays and its target is rewritten

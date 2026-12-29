@@ -1,0 +1,12 @@
+{
+  "name": "mhhio",
+  "description": "Plugins by mhhio",
+  "owner": { "name": "mhhio" },
+  "plugins": [
+    {
+      "name": "duck-statusline",
+      "source": "./",
+      "description": "A duck-powered status line for Claude Code"
+    }
+  ]
+}

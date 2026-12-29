@@ -1,14 +1,14 @@
-# claude-statusline
+<h1 align="center"><img src="duck-logo.svg" alt="duck-statusline" width="600"></h1>
 
-A single-file status line for [Claude Code](https://claude.com/claude-code), styled after the Powerlevel10k lean prompt.
+<p align="center">A duck-powered status line for <a href="https://claude.com/claude-code">Claude Code</a>, styled after the Powerlevel10k lean prompt.</p>
 
-![json-flag, worktree export-cli  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …o/claude-statusline  | >(o )___](statusline-icons.svg)
+![json-flag, worktree export-cli  | Opus 5 high  | 73% ↑53.1k ↓12.4k $1.87  | …hio/duck-statusline  | >(o )___](statusline-preview.svg)
 
 ```
-⌥ main  ❐ fix-quotes  | ◆ Opus 5 high  | ◔ 73% ↑53.1k ↓12.4k $1.87  | ⌂ …o/claude-statusline  | >(o )___
+⌥ main  ❐ fix-quotes  | ◆ Opus 5 high  | ◔ 73% ↑53.1k ↓12.4k $1.87  | ⌂ …hio/duck-statusline  | >(o )___
 ```
 
-Each section has a small hint icon. The branch, worktree, folder and model icons need a [Nerd Font](https://www.nerdfonts.com) (U+E0A0, U+F1BB tree, U+F07B, and the model icons below); GitHub has no such font, so `⌥`, `❐`, `⌂` and `◆` (Opus) stand in for them in the sample above. To change them, edit the `$icon` table in `statusline.sh`.
+Each section has a small hint icon. The branch, worktree, folder and model icons need a [Nerd Font](https://www.nerdfonts.com) (U+E0A0, U+F1BB tree, U+F07B, and the model icons below); GitHub has no such font, so `⌥`, `❐`, `⌂` and `◆` (Opus) stand in for them in the sample above. To change them, edit the `$icon` table in `statusline.sh` (with the plugin, `setup` overwrites edits to the installed copy).
 
 The model icon follows the family, matched on the model id and name in any case:
 
@@ -37,10 +37,42 @@ The line fills the terminal width (`$COLUMNS` minus a 4-column margin), spreadin
 
 ## Install
 
-Requires `jq`, `awk`, `ls` and `tail`, plus a Nerd Font in your terminal for most of the icons. POSIX `sh` otherwise — no bash, no node.
+duck-statusline needs [`jq`](https://jqlang.org/) (macOS: `brew install jq`) and a [Nerd Font](https://www.nerdfonts.com) in your terminal for most of the icons, plus `awk`, `ls` and `tail`. POSIX `sh` otherwise — no bash, no node.
+
+### As a plugin
+
+Inside Claude Code:
+
+```
+/plugin marketplace add mhhio/duck-statusline
+/plugin install duck-statusline@mhhio
+/duck-statusline:setup
+```
+
+If `/duck-statusline:setup` is not found yet, run `/reload-plugins` first. (On Claude Code 2.1.275 or later, `/plugin install duck-statusline --marketplace mhhio/duck-statusline` does the first two steps in one.)
+
+Installing alone changes nothing: a plugin cannot set the status line, so `setup` does it when you run it. It copies `statusline.sh` to `~/.claude/duck-statusline/`, backs up `settings.json`, and sets `statusLine` with a 1-second refresh; no other setting changes. If you already have a different status line, it shows it and asks before replacing it. `CLAUDE_CONFIG_DIR` is respected.
+
+**After a plugin update, run `/duck-statusline:setup` again** to refresh the copy:
+
+```
+/plugin marketplace update mhhio
+/plugin update duck-statusline@mhhio
+/reload-plugins
+/duck-statusline:setup
+```
+
+**Run `/duck-statusline:uninstall` before you remove the plugin.** It restores your previous status line and deletes the copy. Removing the plugin first leaves both in place.
+
+```
+/duck-statusline:uninstall
+/plugin uninstall duck-statusline@mhhio
+```
+
+### Manually
 
 ```sh
-curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/mhhio/claude-statusline/main/statusline.sh
+curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/mhhio/duck-statusline/main/statusline.sh
 chmod +x ~/.claude/statusline.sh
 ```
 
@@ -64,7 +96,7 @@ Then add to `~/.claude/settings.json`:
 
 The line redraws every second in every open session, so a run is kept cheap: usually one `ls` and one `jq`. The transcript is read incrementally, so the cost per run does not grow with its size. Running totals and the read position live in the per-session state file under `$TMPDIR/cc-statusline/`; delete it to force a recount (this also restarts ↓output and $cost from zero).
 
-`sh test.sh` runs the self-check.
+`sh test.sh` runs the status line self-check, `sh test-setup.sh` the setup and uninstall one.
 
 ## Why the numbers differ from `/cost`
 

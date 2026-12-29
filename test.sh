@@ -183,6 +183,20 @@ printf 'items=cost quota5h quota7d repo\nanimation=none\n' > "$conf"
 out=$(printf '{"session_id":"c","transcript_path":"%s","cwd":"/x","rate_limits":%s}' "$tmp/c.jsonl" "$(both 18 36)" | ${SH:-sh} "$tmp/bin/statusline.sh" | sed 's/.\[[0-9;]*m//g')
 case $out in "\$"*"  | $G 5h 82% 7d 64%  | "*"/x") ;; *) echo "FAIL quota placement: $out"; fail=1 ;; esac
 
+# wrapped rows share their "|" columns, and nothing gets wider than the line
+printf 'items=branch model effort context input output cost quota5h quota7d repo\n' > "$conf"
+for cols in $(seq 30 3 170); do
+  out=$(printf '{"session_id":"c","transcript_path":"%s","cwd":"%s","context_window":{"remaining_percentage":73},"model":{"display_name":"Opus 5.6"},"effort":{"level":"medium"},"rate_limits":%s,"workspace":{"repo":{"owner":"mhhio","name":"duck-statusline"}}}' "$tmp/c.jsonl" "$tmp/repo" "$(both 14 21)" |
+    COLUMNS=$cols ${SH:-sh} "$tmp/bin/statusline.sh" | sed 's/.\[[0-9;]*m//g')
+  printf '%s' "$out" | jq -Rse --argjson max $((cols - 4)) 'split("\n") | map(explode) |
+    any(.[]; implode | contains("Opus 5.6")) and (length == 1 or all(.[]; (indices(124) == [] or length == $max) and length <= ([$max, 30] | max))
+     and ([.[] | indices(124) | to_entries[]] | group_by(.key) | all(.[]; map(.value) | unique | length == 1)))' >/dev/null ||
+    { printf 'FAIL align at COLUMNS=%s:\n%s\n' "$cols" "$out"; fail=1; break; }
+  # a full first row must not pin columns that push later items onto rows of their own
+  [ "$cols" != 90 ] || [ "$(printf '%s\n' "$out" | wc -l)" -eq 2 ] ||
+    { printf 'FAIL wrap at COLUMNS=90:\n%s\n' "$out"; fail=1; }
+done
+
 dflt=$(cfg '' | sed 's/  | *[<>](.*//')
 for junk in 'items=nope\nanimation=dragon' 'animation=\nwhat=1' '\000\377\001garbage\nitems' 'items=$(touch pwned);`touch pwned`' \
             "items=$(printf 'model %.0s' $(seq 100))"; do

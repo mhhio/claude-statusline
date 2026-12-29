@@ -9,7 +9,8 @@
 # The duck steps every 2s when idle and 5x a second (as far as redraws show it)
 # while a turn is in progress.
 # Requires: jq, awk, ls, tail (POSIX sh otherwise) and a Nerd Font for most icons.
-# Each row is justified to $COLUMNS - 4, wrapping between segments when needed.
+# Each row is justified to $COLUMNS - 4, wrapping between segments when needed;
+# wrapped rows line up their "|" separators.
 # Optional duck-statusline.conf next to this script picks what to show:
 #   items=branch worktree model effort context input output cost quota5h quota7d repo
 #   animation=duck        (duck cat crab bat owl bunny fish pacman none)
@@ -328,6 +329,35 @@ prog='
             | . + (if $r[$i].b then " " * ($g - 1 - $right) + col("90"; "|") + " " * $right else " " * $g end)
                 + $r[$i].s)
       end;
+  # wrapped rows share their "|" columns. A cell is what sits between two "|"
+  def cells: reduce .[] as $g ([]; if length == 0 or $g.b then . + [$g.s] else .[-1] += "  " + $g.s end);
+  def cellw: reduce .[] as $g ([]; if length == 0 or $g.b then . + [$g.w] else .[-1] += 2 + $g.w end);
+  # those columns, midway between the leftmost and rightmost that fit every row;
+  # null if the rows cannot share any
+  def pipes($width):
+    (map(cellw | select(length > 1))) as $w
+    | (($w | map(length) | max // 1) - 1) as $n
+    | [range($n) as $k | [$w[] | select(length > $k + 1) | .[$k]] | max] as $m
+    | [range($n) as $k | ($m[0:$k + 1] | add) + 4 * $k + 2] as $lo
+    | (reduce range($n - 1; -1; -1) as $k ([]; . as $hi
+        | [([$w[] | select(length == $k + 2) | $width - .[-1] - 2]
+            + (if $k < $n - 1 then [$hi[0] - $m[$k + 1] - 4] else [] end) | min)] + $hi)) as $hi
+    | if any(range($n); $lo[.] > $hi[.]) then null
+      else [range($n) | ($lo[.] + $hi[.]) / 2 | floor] end;
+  # a wrapped row on those columns: cells left-aligned, the last one flush right
+  def align($p; $max):
+    cells as $c
+    | if ($c | length) == 1 then justify($max) else
+        reduce range(1; $c | length) as $i ($c[0];
+          . + " " * ($p[$i - 1] - vis) + col("90"; "|") + " "
+          | . + (if $i == ($c | length) - 1 then " " * ($max - vis - ($c[$i] | vis)) else "" end) + $c[$i])
+      end;
+  # greedy rows of at most $cap segments
+  def wrap($width; $cap):
+    reduce .[] as $g ([];
+      if length > 0 and (.[-1] | length) < $cap and (.[-1] + [$g] | cellw | add + 4 * (length - 1)) <= $width
+         and ((.[-1] += [$g]) | pipes($width)) != null then .[-1] += [$g]
+      else . + [[$g]] end);
   # truncate to ~20 chars: tclip keeps the tail (…leaf), hclip keeps the head (head…)
   def tclip($s): if ($s | length) > 20 then "…" + $s[($s | length) - 19:] else $s end;
   def hclip($s): if ($s | length) > 20 then $s[0:19] + "…" else $s end;
@@ -402,10 +432,11 @@ prog='
   # usable width; null = unknown, leave as one unpadded line
   | (if $cols | test("^[1-9][0-9]*$") then ($cols | tonumber) - 4 else null end) as $max
   | if $max == null then plain
-    else reduce .[] as $g ([];
-           if length > 0 and (.[-1] + [$g] | .[0].b = false | plain | vis) <= $max then .[-1] += [$g]
-           else . + [[$g]] end)
-         | map(justify($max)) | join("\n")
+    elif (plain | vis) <= $max then justify($max)
+    # a full row can pin columns the rest cannot use, so try every row size and keep
+    # the fewest rows, then the fullest (not always the fewest possible)
+    else map(.w = (.s | vis)) | . as $segs | [range(length; 0; -1) as $cap | $segs | wrap($max; $cap)] | min_by(length)
+         | pipes($max) as $p | map(align($p; $max)) | join("\n")
     end
     end
       ),

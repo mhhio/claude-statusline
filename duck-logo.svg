@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="140" viewBox="0 0 600 140" role="img" aria-label="duck-statusline">
+  <style>
+    .duck { animation: duck 4s step-end infinite }
+    @keyframes duck { 0% { opacity: 1 } 25%, 100% { opacity: 0 } }
+    @media (prefers-reduced-motion: reduce) { .duck { animation: none } }
+  </style>
+  <!-- mid-tone colors: readable on GitHub light and dark without a theme rule -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="bold" xml:space="preserve">
+    <g font-size="58" fill="#bf8700">
+      <text x="10" y="86" textLength="270" lengthAdjust="spacingAndGlyphs" class="duck">&gt;(o )___</text>
+      <text x="10" y="86" textLength="270" lengthAdjust="spacingAndGlyphs" class="duck" opacity="0" style="animation-delay:-3s">&gt;(o )__~</text>
+      <text x="10" y="86" textLength="270" lengthAdjust="spacingAndGlyphs" class="duck" opacity="0" style="animation-delay:-2s">&gt;(- )___</text>
+      <text x="10" y="86" textLength="270" lengthAdjust="spacingAndGlyphs" class="duck" opacity="0" style="animation-delay:-1s">&lt;(o )___</text>
+    </g>
+    <text x="306" y="84" font-size="31" fill="#7d8590" textLength="284" lengthAdjust="spacingAndGlyphs">duck-statusline</text>
+  </g>
+</svg>

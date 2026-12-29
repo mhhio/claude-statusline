@@ -1,5 +1,5 @@
 #!/bin/sh
-# Claude Code status line — mirrors Powerlevel10k lean prompt style
+# duck-statusline: a status line for Claude Code in the Powerlevel10k lean prompt style
 # Shows: branch  worktree  |  model effort  |  ctx% ↑input ↓output $cost  |  repo  |  duck, each with a hint icon
 #
 # Install: drop this anywhere, chmod +x, then in ~/.claude/settings.json:

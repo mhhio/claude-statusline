@@ -1,6 +1,7 @@
 #!/bin/sh
 # duck-statusline: a status line for Claude Code in the Powerlevel10k lean prompt style
-# Shows: branch  worktree  |  model effort  |  ctx% ↑input ↓output $cost  |  repo  |  duck, each with a hint icon
+# Shows: branch  worktree  |  model effort  |  ctx% ↑input ↓output $cost  |  5h% 7d% left  |  repo  |  duck,
+# each with a hint icon
 #
 # Install: drop this anywhere, chmod +x, then in ~/.claude/settings.json:
 #   "statusLine": { "type": "command", "command": "sh /path/to/statusline.sh", "refreshInterval": 1 }
@@ -9,6 +10,10 @@
 # while a turn is in progress.
 # Requires: jq, awk, ls, tail (POSIX sh otherwise) and a Nerd Font for most icons.
 # Each row is justified to $COLUMNS - 4, wrapping between segments when needed.
+# Optional duck-statusline.conf next to this script picks what to show:
+#   items=branch worktree model effort context input output cost quota5h quota7d repo
+#   animation=duck        (duck cat crab bat owl bunny fish pacman none)
+# Only its first 20 lines are read. "--choices FILE" prints what FILE means.
 #
 # /clear keeps the SAME session_id + transcript file and does NOT reset
 # cost.total_cost_usd, and the transcript retains every prior usage row. So a
@@ -30,6 +35,42 @@
 # without last_* holds per-row (inflated) totals: recount once, rescale the bases.
 
 set -f
+
+# --- choices (read as data only; before any cd, $0 may be relative) ---
+# A missing or wholly unknown line keeps its default; an empty items= hides all.
+all="branch worktree model effort context input output cost quota5h quota7d repo"
+items=" $all " anim=duck listed=""
+case $0 in */*) conf=${0%/*}/duck-statusline.conf ;; *) conf=./duck-statusline.conf ;; esac
+[ "${1:-}" != --choices ] || conf=$2   # for setup.sh: one parser for both
+if [ -f "$conf" ] && [ -r "$conf" ]; then
+  n=0
+  # capped, so a huge file cannot stall the line (one giant line still costs)
+  while [ "$n" -lt 20 ] && { IFS= read -r line || [ -n "$line" ]; }; do
+    n=$((n + 1))
+    [ ${#line} -lt 500 ] || continue   # no real choice is that long
+    line=${line%"${line##*[![:space:]]}"}   # trailing blanks, CRLF
+    case $line in
+      items=*)
+        want=" " any=""
+        for w in ${line#*=}; do
+          any=1
+          case " $all " in *" $w "*) want="$want$w " ;; esac
+        done
+        [ -n "$any" ] && [ "$want" = " " ] || { items=$want listed=1; } ;;
+      animation=*)
+        for w in ${line#*=}; do
+          case $w in duck|cat|crab|bat|owl|bunny|fish|pacman|none) anim=$w ;; esac
+        done ;;
+    esac
+  done < "$conf"
+fi
+if [ "${1:-}" = --choices ]; then
+  set -- $items
+  [ -n "$listed" ] || set -- all   # no items line: every item, later ones too
+  printf 'items=%s\nanimation=%s\n' "$*" "$anim"
+  exit
+fi
+
 nl='
 '
 input=""
@@ -150,6 +191,7 @@ prog='
   { branch: "\ue0a0",   # Powerline branch
     wt:     "\uf1bb",   # tree
     repo:   "\uf07b",   # folder
+    limit:  "\uf0e4",   # gauge: plan limits left
     opus:   "\uf219",   # gem
     sonnet: "\uf001",   # music note
     haiku:  "\uf0e7",   # lightning bolt
@@ -255,11 +297,21 @@ prog='
       "\($t.off)|\($t.in)|\($t.out)|\($t.cost)|\($t.busy)|\($t.lout)|\($t.lcost)",
       ($t.id // ""),
       (
+  # is this item chosen?
+  def on($k): $items | contains(" " + $k + " ");
   # ANSI helpers
   def c(n): "[" + n + "m";       # ESC[ … m
   def R: c("0");                       # reset
   def col(n; s): c(n) + s + R;
   def bar: col("90"; "| ");
+  # color of a percentage that is left: green >50, yellow 20-50, red 20 or less
+  def level: if . > 50 then "32" elif . > 20 then "33" else "31" end;
+  # percent of a plan limit still left, rounded down so it never says too much;
+  # null when stdin lacks it, or its window has already reset
+  def left($w):
+    [ .rate_limits[$w]? | objects
+      | select((.resets_at | type) != "number" or .resets_at > now)
+      | .used_percentage | numbers | 100 - . | floor | if . < 0 then 0 elif . > 100 then 100 else . end ] | first;
   # visible width. ponytail: counts codepoints, so wide (CJK) names measure short
   def vis: gsub("\u001b\\[[0-9;]*m"; "") | length;
   def plain: map((if .b then bar else "" end) + .s) | join("  ");
@@ -293,38 +345,60 @@ prog='
   # stdin carries the internal git name (can be a UUID), only used if .git gave nothing.
   # Icon only when the branch or dir already prints that name.
   | (if $wtname != "" then $wtname else .workspace.git_worktree // "" end) as $wtn
-  | (if $wtn == "" then ""
-     elif hclip($wtn) == hclip($branch) or $wtn == ($repo | split("/") | last) then col("35"; $icon.wt)
+  | (if $wtn == "" or (on("worktree") | not) then ""
+     elif (on("branch") and hclip($wtn) == hclip($branch))
+          or (on("repo") and $wtn == ($repo | split("/") | last)) then col("35"; $icon.wt)
      else col("35"; $icon.wt + " " + hclip($wtn)) end) as $wt
   | (.context_window.remaining_percentage // null) as $ctx
-  # ctx color: green >50, yellow 20-50, red <20
-  | (if $ctx == null then null elif $ctx > 50 then "32" elif $ctx > 20 then "33" else "31" end) as $cc
+  | (if $ctx == null then null else $ctx | level end) as $cc
   | (if $ctx == null then "" else col($cc; "◔ " + (($ctx | floor) | tostring) + "%") end) as $ctxs
+  | ([ ["quota5h", "5h", left("five_hour")], ["quota7d", "7d", left("seven_day")] ]
+     | map(. as [$item, $label, $n] | select($n != null and on($item))
+           | col("90"; $label) + " " + col($n | level; "\($n)%"))
+     | join(" ")) as $quota
   # duck mood follows the ctx color; all frames 8 columns wide
   | (if $cc == "31" then ["<(O )__!", ">(O )__!", "<(O )__!", ">(O )__!"]   # panic
      elif $cc == "33" then [">(- )___", ">(- )___", ">(o )___", ">(- )__~"] # sleepy
      else [">(o )___", ">(o )__~", ">(- )___", "<(o )___"] end) as $duck
+  # the other animations have no moods; \u0027 is an apostrophe
+  | { duck: $duck,
+      cat:    ["=^.^=~", "=^.^=-", "=^-^=~", "=^o^=-"],
+      crab:   ["V(o.o)V", "v(o.o)V", "V(o.o)v", "V(-.-)V"],
+      bat:    ["/\\o.o/\\", "--o.o--", "\\/o.o\\/", "--o.o--"],
+      owl:    ["{o,o}", "{o,o}", "{-,-}", "{O,O}"],
+      bunny:  ["(=\u0027.\u0027=)", "(=^.^=)", "(=\u0027.\u0027=)", "(=-.-=)"],
+      fish:   ["><>~~~~~", "~~><>~~~", "~~~~><>~", "~~~~~><>"],
+      pacman: ["C . . .", "-c. . .", "--C . .", "---c. ."] }[$anim] as $frames
   # s = segment, b = preceded by "| " (dropped when the segment starts a line)
-  | [ {s: (if $branch == "" then "" else col("35;1"; $icon.branch + " " + hclip($branch)) end)},
+  | [ {s: (if $branch == "" or (on("branch") | not) then "" else col("35;1"; $icon.branch + " " + hclip($branch)) end)},
       {s: $wt},
-      {s: (if $model == "" then "" else col("36;1"; $mi + " " + $model)
-             + (if $effort == "" then "" else " " + col("36"; $effort) end) end),
+      # effort without the model says what it is
+      {s: (if on("model") then
+             if $model == "" then "" else col("36;1"; $mi + " " + $model)
+               + (if $effort == "" or (on("effort") | not) then "" else " " + col("36"; $effort) end) end
+           elif $effort == "" or (on("effort") | not) then ""
+           else col("36"; $effort + " effort") end),
        b: true},
       # usage block, single-spaced: ctx remaining, input, output, cost
-      {s: ([ $ctxs,
-             (if $tok == "" then "" else col("94"; "↑" + $tok) end),
-             (if $outs == "" then "" else col("33"; "↓" + $outs) end),
-             (if $costs == "" then "" else col("32;1"; "$" + $costs) end)
+      {s: ([ (if on("context") then $ctxs else "" end),
+             (if $tok == "" or (on("input") | not) then "" else col("94"; "↑" + $tok) end),
+             (if $outs == "" or (on("output") | not) then "" else col("33"; "↓" + $outs) end),
+             (if $costs == "" or (on("cost") | not) then "" else col("32;1"; "$" + $costs) end)
            ] | map(select(. != "")) | join(" ")),
        b: true},
-      {s: col("34;1"; $icon.repo + " " + tclip($repo)), b: true},
-      # duck: frame off the clock. Working: 5/s, so a 1s tick still steps one frame
+      # plan limits, a group of their own
+      {s: (if $quota == "" then "" else col("90"; $icon.limit) + " " + $quota end), b: true},
+      {s: (if on("repo") then col("34;1"; $icon.repo + " " + tclip($repo)) else "" end), b: true},
+      # frame off the clock. Working: 5/s, so a 1s tick still steps one frame
       # (5 mod 4) and event redraws step it too. Idle: one frame every 2s.
-      {s: col(if $cc == "31" then "31" else "33" end; $duck[(now * (if $t.busy == 1 then 5 else 0.5 end) | floor) % 4]),
+      {s: (if $frames == null then "" else
+             col(if $cc == "31" then "31" else "33" end; $frames[(now * (if $t.busy == 1 then 5 else 0.5 end) | floor) % 4])
+           end),
        b: true}
     ]
   | map(select(.s != ""))
-  | .[0].b = false
+  # everything hidden: no status line at all
+  | if . == [] then empty else .[0].b = false
   # usable width; null = unknown, leave as one unpadded line
   | (if $cols | test("^[1-9][0-9]*$") then ($cols | tonumber) - 4 else null end) as $max
   | if $max == null then plain
@@ -333,12 +407,15 @@ prog='
            else . + [[$g]] end)
          | map(justify($max)) | join("\n")
     end
-      ) end
+    end
+      ),
+      # marks the end: $(...) would eat the empty lines before an empty status
+      "." end
 '
 
 # $1 = byte offset the lines on stdin start at. Only call it in a subshell.
 render() {
-  exec jq -nrR --argjson j "$input" --arg home "$HOME" --arg branch "$branch" --arg wtname "$wtname" --arg cols "${COLUMNS:-}" \
+  exec jq -nrR --arg items "$items" --arg anim "$anim" --argjson j "$input" --arg home "$HOME" --arg branch "$branch" --arg wtname "$wtname" --arg cols "${COLUMNS:-}" \
     --arg sid "$sid" --arg has_state "$has_state" --arg prev_pct "$prev_pct" \
     --arg out_base "$out_base" --arg cost_base "$cost_base" \
     --arg start "$1" --arg resume "$resume" \
@@ -379,7 +456,8 @@ fi
 new1=${res%%"$nl"*}; res=${res#*"$nl"}
 new2=${res%%"$nl"*}; res=${res#*"$nl"}
 new4=${res%%"$nl"*}; res=${res#*"$nl"}
-printf '%s\n' "$res"
+res=${res%.}; res=${res%"$nl"}
+[ -z "$res" ] || printf '%s\n' "$res"
 
 # --- save state: only when it changed, via temp file + mv ---
 if [ -n "$state" ]; then
